@@ -408,10 +408,10 @@ class Operator(ABC):
         ret = f'http://localhost:{SERVICE_PORT}/process?input_path={quote(str(input_file_path_in_container))}'
         return ret
 
-    def _run_in_operator_container(self, command_args: [str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False):
+    def _run_in_operator_container(self, command_args: list[str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False):
         return self._run_in_container(self._get_container_image_name(), command_args, binding, same_user, port_mapping, is_service, share_network=share_network, skip=skip)
 
-    def _run_in_container(self, container_image_name, command_args: [str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False):
+    def _run_in_container(self, container_image_name, command_args: list[str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False):
         '''Runs a command in a new container.
         command_args: list of items
             NO (the first item is the image name)
@@ -439,9 +439,8 @@ class Operator(ABC):
         # to ensure that all files are writable by the current user
         # but... not all images will like this (1000 may not exist there)
         # and the current user on host is not always 1000
-        if same_user:
-            if engine == 'docker':
-                engine_command_args += ['--user', f'{os.getuid()}:{os.getgid()}']
+        if same_user and engine == 'docker':
+            engine_command_args += ['--user', f'{os.getuid()}:{os.getgid()}']
 
         # bindings b/w host & container paths
         bindings = []
@@ -495,7 +494,6 @@ class Operator(ABC):
             if self.does_docker_support_gpu():
                 engine_command_args += ['--gpus', 'all']
 
-        if engine == 'docker':
             if share_network:
                 engine_command_args += ['--network=host']
 
@@ -546,17 +544,19 @@ class Operator(ABC):
         use the --mount flag instead, with its source field quoted following the CSV rules'''
         ret = None
 
-        if engine != 'singularity':
+        if engine == 'docker':
             ret = ['-v', f'{mounted_path}:{container_path}']
-        elif ',' not in str(mounted_path) and '"' not in str(mounted_path):
-            ret = ['-B', f'{mounted_path}:{container_path}']
-        else:
-            src = str(mounted_path).replace('"', '""')
-            ret = ['--mount', f'type=bind,"src={src}",dst={container_path}']
+        
+        if engine == 'singularity':
+            if ',' not in str(mounted_path) and '"' not in str(mounted_path):
+                ret = ['-B', f'{mounted_path}:{container_path}']
+            else:
+                src = str(mounted_path).replace('"', '""')
+                ret = ['--mount', f'type=bind,"src={src}",dst={container_path}']
 
         return ret
 
-    def _run_command(self, command_args: [str], skip=False) -> subprocess.CompletedProcess[str]:
+    def _run_command(self, command_args: list[str], skip=False) -> subprocess.CompletedProcess[str]:
         res = None
 
         command_as_string = ' '.join([str(a) for a in command_args])
@@ -582,7 +582,7 @@ class Operator(ABC):
         
         return res
 
-    def _run_service(self, command_args: [str]):
+    def _run_service(self, command_args: list[str]):
         # TODO: remove code duplication with _run_command
         ret = None
 
