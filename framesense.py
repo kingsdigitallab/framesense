@@ -7,6 +7,7 @@ import json
 from importlib import import_module
 import inspect
 import time
+from operators.base.operator import Operator
 
 dotenv_path = os.getenv('FRAMESENSE_DOTENV_PATH', None)
 
@@ -65,6 +66,9 @@ class FrameSense:
 
     def run_action(self, operator_name):
         operator = self._get_operator(operator_name)
+        if operator is None:
+            self._error(f'Operator "{operator_name}" not found')
+
         context = self._get_context()
         operator.set_context(context)
         unsupported_args = operator.get_unsupported_arguments()
@@ -73,7 +77,7 @@ class FrameSense:
 
         operator.apply()
 
-    def _get_actions_info(self):
+    def _get_actions_info(self) -> dict:
         ret = {}
         # yes... you read that right!
         from operators.operators.operator import Operators
@@ -84,10 +88,9 @@ class FrameSense:
 
         return ret
 
-    def _get_operator(self, operator_name):
+    def _get_operator(self, operator_name) -> Operator|None:
         ret = None
 
-        from operators.base.operator import Operator
         operator_module_path = f'operators.{operator_name}.operator'
 
         try:
@@ -95,10 +98,11 @@ class FrameSense:
         except ModuleNotFoundError:
             self._error(f'Operator not found: {operator_module_path}')
 
-        for name, obj in operator_module.__dict__.items():
-            operator_class = None
+        operator_class = None
+        for obj in operator_module.__dict__.values():
             if isinstance(obj, type) and issubclass(obj, Operator):
                 operator_class = obj
+
         if operator_class:
             if inspect.isabstract(operator_class):
                 self._error(f'No concrete operator found in {operator_module_path}')
@@ -106,7 +110,7 @@ class FrameSense:
 
         return ret
 
-    def _get_context(self):
+    def _get_context(self) -> dict:
         ret = {
             "framesense_folder_path": Path(__file__).parent.resolve(),
             "collections": self.collections['data'],
@@ -132,21 +136,20 @@ class FrameSense:
         global dotenv_path
 
         # get the path to the collections.json from env var "FRAMESENSE_COLLECTIONS_PATH"
-        collections_path = os.getenv('FRAMESENSE_COLLECTIONS', None)
+        collections_path = os.getenv('FRAMESENSE_COLLECTIONS', './collections.json')
         
         if collections_path is None:
             self._error(f'FRAMESENSE_COLLECTIONS environment variable not found.')
         
         collections_path = Path(collections_path)
 
-        if not collections_path.is_absolute():
-            if dotenv_path:
-                collections_path = dotenv_path.parent / collections_path
+        if not collections_path.is_absolute() and dotenv_path:
+            collections_path = dotenv_path.parent / collections_path
             
         collections_path = collections_path.absolute().resolve()
 
         if not Path(collections_path).is_file():
-            self._error(f'FRAMESENSE_COLLECTIONS environment variable should contain a valid path to a collections.json ({collections_path}).')
+            self._error(f'FRAMESENSE_COLLECTIONS environment variable should contain a valid path to a collections.json ({collections_path} not found).')
         
         self.collections_path = collections_path
 
