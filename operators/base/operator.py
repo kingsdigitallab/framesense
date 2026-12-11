@@ -5,6 +5,7 @@ from typing import Tuple
 import inspect
 from pathlib import Path
 import sys
+import shlex
 import os
 import json
 import urllib.request
@@ -559,7 +560,7 @@ class Operator(ABC):
     def _run_command(self, command_args: list[str], skip=False) -> subprocess.CompletedProcess[str]:
         res = None
 
-        command_as_string = ' '.join([str(a) for a in command_args])
+        command_as_string = shlex.join([str(a) for a in command_args])
 
         self._debug(f'running command: {command_as_string}')
 
@@ -586,11 +587,11 @@ class Operator(ABC):
         # TODO: remove code duplication with _run_command
         ret = None
 
-        command_as_string = ' '.join([str(a) for a in command_args])
+        command_as_string = shlex.join([str(a) for a in command_args])
 
         self._debug(f'running command: {command_as_string}')
 
-        error_message = f'Execution of the command has failed: {command_args}'
+        error_message = f'Execution of the command has failed: {command_as_string}'
 
         try:
             # TODO: error managment
