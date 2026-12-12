@@ -18,6 +18,9 @@ Uses ffmpeg.
 
 Applies to all clips in the collections.
 
+In case the input clip contians no audio stream
+the operator write a silent one second wav file.
+
 ## Run if
 
 No sound file already exists.

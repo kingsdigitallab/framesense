@@ -20,7 +20,9 @@ from typing import Any
 ENGINES = ['docker', 'singularity']
 SERVICE_PORT = 5000
 PATH_FRAGMENT_TO_IGNORE = '/_'
-
+RED = "\033[91m"
+GREEN = "\033[92m"
+RESET = "\033[0m"
 
 class Operator(ABC):
 
@@ -256,7 +258,7 @@ class Operator(ABC):
 
         return ret
 
-    def _start_service_in_operator_container(self, command_args: [str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, wait_for_message=''):
+    def _start_service_in_operator_container(self, command_args: list[str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, wait_for_message=''):
         if self.service:
             # we can't reuse it b/c the bindings could be different
             self.stop_service()
@@ -409,15 +411,18 @@ class Operator(ABC):
         ret = f'http://localhost:{SERVICE_PORT}/process?input_path={quote(str(input_file_path_in_container))}'
         return ret
 
-    def _run_in_operator_container(self, command_args: list[str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False):
+    def _run_in_operator_container(self, command_args: list[str], binding: tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False) -> subprocess.CompletedProcess[str] | subprocess.Popen:
         return self._run_in_container(self._get_container_image_name(), command_args, binding, same_user, port_mapping, is_service, share_network=share_network, skip=skip)
 
-    def _run_in_container(self, container_image_name, command_args: list[str], binding: Tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False):
+    def _run_in_container(self, container_image_name, command_args: list[str], binding: tuple[Path, Path] = None, same_user=False, port_mapping=None, is_service=False, share_network=False, skip=False) -> subprocess.CompletedProcess[str] | subprocess.Popen:
         '''Runs a command in a new container.
         command_args: list of items
-            NO (the first item is the image name)
-            the second is the command to pass to the container
+            the first is the command to pass to the container
             the rest are arguments to the command
+
+        Returns:
+        - non-service → subprocess.CompletedProcess[str]
+        - service → subprocess.Popen
         
         TODO: rewrite, it has gradually become hard to understand; many scenarios are covered
         TODO: clearer to completely separate singularity from docker? two different sub-functions?
@@ -651,8 +656,20 @@ class Operator(ABC):
 
     def _log(self, message, status='INFO'):
         now = datetime.now()
+        color_code = ''
+        color_reset = '\033[0m'
+        
+        color_codes = {
+            'INFO': '',
+            'ERROR': '\033[91m',
+            'WARN': '\033[38;5;208m',
+            'DEBUG': '\033[90m',
+        }
+
+        color_code = color_codes[status]
+
         print(
-            f'{now.hour:02d}:{now.minute:02d}:{now.second:02d}.{int(now.microsecond / 10e5)} [{status:<5}] [{self._get_operator_name()}] {message}', 
+            f'{color_code}{now.hour:02d}:{now.minute:02d}:{now.second:02d}.{int(now.microsecond / 10e5)} [{status:<5}] [{self._get_operator_name()}] {message}{color_reset}', 
             file=sys.stderr if status == 'ERROR' else sys.stdout
         )
         if status == 'ERROR':

@@ -1,8 +1,11 @@
 from pathlib import Path
 from ..base.operator import Operator
+import json
+import shutil
 
 # quality of mp3 output from 0 (poorest) to 9 (best)
 SOUND_QUALITY_DEFAULT = 4
+SILENT_WAV_PATH = 'silent_1sec.wav'
 
 class ExtractSoundFFMPEG(Operator):
     '''Extract sound from clips using FFMPEG'''
@@ -46,32 +49,67 @@ class ExtractSoundFFMPEG(Operator):
 
         sound_path = clip_path.with_suffix('.wav')
 
-        if self._is_redo() or not sound_path.exists():
+        if not self._is_redo() and sound_path.exists():
+            ret = 'existing'
+        else:
             self._log(sound_path)
             video_folder_path = clip_path.parent.parent
-            command = [
-                "ffmpeg",
-                "-i", clip_path,
-                # "-vn", 
-                # "-acodec", "libmp3lame", # mp3
-                # "-acodec", "pcm_s16le", # wav
-                "-ar", str(self.get_param('audio_rate')), # sample rate
-                # "-ac", "2", #  nb of audio channels
-                # "-q:a", str(SOUND_QUALITY_DEFAULT),
-                ## "-map", "0:a:0", # maps the first audio stream from the input file
-                "-ac", "1",
-                "-y", # overwrite output
-                sound_path
-            ]
-            res = self._run_in_operator_container(command, [video_folder_path, '/data'], same_user=True, skip=self._is_skip())
 
-            if res.returncode > 0:
-                sound_path.unlink(missing_ok=True)
-                self._warn(f'Sound not extracted from clip: {clip_path}')
-                ret = 'skipped'
-            else:
+            ret = 'skipped'
+            has_audio = self._does_clip_contain_audio(clip_path)
+            if has_audio is True:
+                command = [
+                    "ffmpeg",
+                    "-i", clip_path,
+                    # "-vn", 
+                    # "-acodec", "libmp3lame", # mp3
+                    # "-acodec", "pcm_s16le", # wav
+                    "-ar", str(self.get_param('audio_rate')), # sample rate
+                    # "-ac", "2", #  nb of audio channels
+                    # "-q:a", str(SOUND_QUALITY_DEFAULT),
+                    ## "-map", "0:a:0", # maps the first audio stream from the input file
+                    "-ac", "1",
+                    "-y", # overwrite output
+                    sound_path
+                ]
+                res = self._run_in_operator_container(command, (video_folder_path, '/data'), same_user=True, skip=self._is_skip())
+
+                if res.returncode == 0:
+                    ret = 'created'
+
+            elif has_audio is False:
+                self._warn(f'Silent sound file created for input clip with no audio stream ({clip_path})')
+                silent_wav = Path(self._get_operator_folder_path() / SILENT_WAV_PATH)
+                # silent_wav.copy(sound_path) # Python 3.14+ only
+                shutil.copyfile(silent_wav, sound_path)
                 ret = 'created'
-        else:
-            ret = 'existing'
+
+            if ret == 'skipped':
+                sound_path.unlink(missing_ok=True)
+                self._warn(f'Error while trying to read from clip: {clip_path}')
 
         return ret
+
+    def _does_clip_contain_audio(self, clip_path: Path) -> bool | None:
+        '''Returns None in case of error'''
+        ret = None
+
+        video_folder_path = clip_path.parent.parent
+
+        command  = [
+            "ffprobe",
+            "-v", "error",
+            "-select_streams", "a",
+            "-show_entries", "stream=codec_type",
+            "-of", "json",
+            clip_path
+        ]
+
+        res = self._run_in_operator_container(command, (video_folder_path, '/data'), same_user=True, skip=self._is_skip())
+
+        if res.returncode == 0:
+            streams = json.loads(res.stdout).get("streams", [])
+            ret = len(streams) > 0
+
+        return ret
+

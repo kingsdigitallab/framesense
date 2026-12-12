@@ -209,8 +209,10 @@ cython_debug/
 /hf_cache
 transcription.json
 *.wav
+!operators/extract_sound_ffmpeg/silent_1sec.wav
 /source.ml
 /workshop/collections
 
 /batches
 collections-batches.json
+
